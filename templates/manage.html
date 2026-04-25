@@ -519,6 +519,101 @@
             background: var(--bg-color);
         }
 
+        .mode-switch {
+            display: inline-flex;
+            gap: 4px;
+            padding: 4px;
+            background: var(--bg-color);
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-md);
+            margin-bottom: 20px;
+        }
+
+        .mode-btn {
+            border: none;
+            background: transparent;
+            color: var(--text-secondary);
+            padding: 10px 16px;
+            border-radius: var(--radius-sm);
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        .mode-btn.active {
+            background: white;
+            color: var(--primary-color);
+            box-shadow: var(--shadow-sm);
+        }
+
+        .dual-input-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 16px;
+        }
+
+        .ocr-panel {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .ocr-panel-title {
+            font-weight: 600;
+            color: var(--text-secondary);
+            font-size: 0.9rem;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        .compare-summary {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 10px;
+            margin-bottom: 18px;
+        }
+
+        .compare-summary-item {
+            background: var(--bg-color);
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-md);
+            padding: 12px;
+            text-align: center;
+        }
+
+        .compare-summary-item strong {
+            display: block;
+            color: var(--primary-color);
+            font-size: 1.5rem;
+        }
+
+        .compare-section {
+            margin-top: 18px;
+        }
+
+        .compare-section h4 {
+            font-size: 0.95rem;
+            margin-bottom: 8px;
+            color: var(--text-primary);
+        }
+
+        .conflict-control {
+            display: flex;
+            gap: 8px;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+
+        .conflict-control select,
+        .conflict-control input {
+            padding: 7px 9px;
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-sm);
+            background: white;
+        }
+
         @media (max-width: 640px) {
             body {
                 padding: 10px;
@@ -542,6 +637,11 @@
 
             .btn {
                 width: 100%;
+            }
+
+            .dual-input-grid,
+            .compare-summary {
+                grid-template-columns: 1fr;
             }
         }
 
@@ -640,8 +740,17 @@
                 <i class="fas fa-keyboard"></i>
                 数据输入
             </div>
+
+            <div class="mode-switch" aria-label="OCR输入模式">
+                <button class="mode-btn active" id="singleModeBtn" type="button">
+                    <i class="fas fa-file-alt"></i> 单OCR
+                </button>
+                <button class="mode-btn" id="dualModeBtn" type="button">
+                    <i class="fas fa-code-compare"></i> 双OCR对比
+                </button>
+            </div>
             
-            <div class="text-area-wrapper">
+            <div class="text-area-wrapper" id="singleInputWrapper">
                 <textarea class="text-area" id="dataInput" placeholder="请粘贴识别好的卫生分数据...
 
 支持格式示例：
@@ -652,8 +761,21 @@
 
 提示：直接粘贴OCR识别结果即可"></textarea>
             </div>
+
+            <div class="dual-input-grid hidden" id="dualInputWrapper">
+                <div class="ocr-panel">
+                    <div class="ocr-panel-title">OCR结果A</div>
+                    <textarea class="text-area" id="ocrAInput" placeholder="请粘贴第一个OCR模型输出的HTML或文本结果..."></textarea>
+                    <span class="char-count"><span id="ocrACharCount">0</span> 字符</span>
+                </div>
+                <div class="ocr-panel">
+                    <div class="ocr-panel-title">OCR结果B</div>
+                    <textarea class="text-area" id="ocrBInput" placeholder="请粘贴第二个OCR模型输出的HTML或文本结果..."></textarea>
+                    <span class="char-count"><span id="ocrBCharCount">0</span> 字符</span>
+                </div>
+            </div>
             
-            <div class="text-area-hint">
+            <div class="text-area-hint" id="singleInputHint">
                 <div class="format-hint">
                     <i class="fas fa-info-circle"></i>
                     <span>支持HTML表格或简单文本格式</span>
@@ -751,6 +873,24 @@
         </div>
     </div>
 
+    <div class="modal-overlay" id="compareModal">
+        <div class="modal" style="max-width: 960px;">
+            <div class="modal-header">
+                <h3 class="modal-title"><i class="fas fa-code-compare" style="color: var(--primary-color);"></i> 双OCR对比结果</h3>
+                <button class="modal-close" id="closeCompareModal">&times;</button>
+            </div>
+            <div id="compareModalContent"></div>
+            <div class="btn-group">
+                <button class="btn btn-secondary" id="cancelCompareBtn">
+                    <i class="fas fa-times"></i> 取消
+                </button>
+                <button class="btn btn-primary" id="applyMergedBtn">
+                    <i class="fas fa-check"></i> 确认写入Excel
+                </button>
+            </div>
+        </div>
+    </div>
+
     <script>
         const dataInput = document.getElementById('dataInput');
         const charCount = document.getElementById('charCount');
@@ -769,10 +909,27 @@
         const buildingList = document.getElementById('buildingList');
         const weekList = document.getElementById('weekList');
         const clearHistoryBtn = document.getElementById('clearHistoryBtn');
+        const singleModeBtn = document.getElementById('singleModeBtn');
+        const dualModeBtn = document.getElementById('dualModeBtn');
+        const singleInputWrapper = document.getElementById('singleInputWrapper');
+        const dualInputWrapper = document.getElementById('dualInputWrapper');
+        const singleInputHint = document.getElementById('singleInputHint');
+        const ocrAInput = document.getElementById('ocrAInput');
+        const ocrBInput = document.getElementById('ocrBInput');
+        const ocrACharCount = document.getElementById('ocrACharCount');
+        const ocrBCharCount = document.getElementById('ocrBCharCount');
+        const compareModal = document.getElementById('compareModal');
+        const compareModalContent = document.getElementById('compareModalContent');
+        const closeCompareModal = document.getElementById('closeCompareModal');
+        const cancelCompareBtn = document.getElementById('cancelCompareBtn');
+        const applyMergedBtn = document.getElementById('applyMergedBtn');
 
         let uploadHistory = JSON.parse(localStorage.getItem('uploadHistory') || '[]');
         let recentBuildings = JSON.parse(localStorage.getItem('recentBuildings') || '[]');
         let recentWeeks = JSON.parse(localStorage.getItem('recentWeeks') || '[]');
+        let currentMode = 'single';
+        let latestComparison = null;
+        let latestDualSource = { a: '', b: '' };
 
         function init() {
             renderHistory();
@@ -830,8 +987,33 @@
             }
         }
 
+        function setInputMode(mode) {
+            currentMode = mode;
+            const isDual = mode === 'dual';
+
+            singleModeBtn.classList.toggle('active', !isDual);
+            dualModeBtn.classList.toggle('active', isDual);
+            singleInputWrapper.classList.toggle('hidden', isDual);
+            singleInputHint.classList.toggle('hidden', isDual);
+            dualInputWrapper.classList.toggle('hidden', !isDual);
+            submitBtn.innerHTML = isDual
+                ? '<i class="fas fa-code-compare"></i> 解析并对比'
+                : '<i class="fas fa-paper-plane"></i> 提交并更新数据';
+        }
+
+        singleModeBtn.addEventListener('click', () => setInputMode('single'));
+        dualModeBtn.addEventListener('click', () => setInputMode('dual'));
+
         dataInput.addEventListener('input', () => {
             charCount.textContent = dataInput.value.length;
+        });
+
+        ocrAInput.addEventListener('input', () => {
+            ocrACharCount.textContent = ocrAInput.value.length;
+        });
+
+        ocrBInput.addEventListener('input', () => {
+            ocrBCharCount.textContent = ocrBInput.value.length;
         });
 
         function validateForm() {
@@ -839,8 +1021,18 @@
             const week = weekInput.value;
             const time = timeSelect.value;
             const data = dataInput.value.trim();
+            const dataA = ocrAInput.value.trim();
+            const dataB = ocrBInput.value.trim();
             
-            if (!building || !week || !time || !data) {
+            if (!building || !week || !time) {
+                return false;
+            }
+
+            if (currentMode === 'single' && !data) {
+                return false;
+            }
+
+            if (currentMode === 'dual' && (!dataA || !dataB)) {
                 return false;
             }
             
@@ -857,7 +1049,11 @@
             weekInput.value = '';
             timeSelect.value = '';
             dataInput.value = '';
+            ocrAInput.value = '';
+            ocrBInput.value = '';
             charCount.textContent = '0';
+            ocrACharCount.textContent = '0';
+            ocrBCharCount.textContent = '0';
             showAlert('info', '表单已重置');
         });
 
@@ -872,7 +1068,11 @@
             const time = timeSelect.value;
             const data = dataInput.value.trim();
 
-            await submitData(building, week, time, data, false);
+            if (currentMode === 'dual') {
+                await compareDualData(building, week, time, ocrAInput.value.trim(), ocrBInput.value.trim());
+            } else {
+                await submitData(building, week, time, data, false);
+            }
         });
 
         async function submitData(building, week, time, data, forceReplace) {
@@ -944,6 +1144,304 @@
                 showAlert('error', '网络错误，请检查连接后重试');
                 console.error('Upload error:', error);
             }
+        }
+
+        async function compareDualData(building, week, time, dataA, dataB) {
+            submitBtn.disabled = true;
+            submitBtn.innerHTML = '<span class="loading-spinner"></span> 解析中...';
+            progressBar.classList.add('show');
+
+            try {
+                const response = await fetch('/api/compare-ocr-text', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        building,
+                        week,
+                        time,
+                        data_a: dataA,
+                        data_b: dataB
+                    })
+                });
+
+                const result = await response.json();
+                progressFill.style.width = '100%';
+
+                setTimeout(() => {
+                    progressBar.classList.remove('show');
+                    progressFill.style.width = '0%';
+                    submitBtn.disabled = false;
+                    submitBtn.innerHTML = '<i class="fas fa-code-compare"></i> 解析并对比';
+
+                    if (result.success) {
+                        latestComparison = result;
+                        latestDualSource = { a: dataA, b: dataB };
+                        showCompareModal(result);
+                    } else {
+                        showAlert('error', result.error || '解析对比失败，请检查OCR内容');
+                    }
+                }, 300);
+            } catch (error) {
+                progressBar.classList.remove('show');
+                progressFill.style.width = '0%';
+                submitBtn.disabled = false;
+                submitBtn.innerHTML = '<i class="fas fa-code-compare"></i> 解析并对比';
+                showAlert('error', '网络错误，请检查连接后重试');
+                console.error('Compare error:', error);
+            }
+        }
+
+        function escapeHtml(value) {
+            return String(value ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function renderSelectableRows(title, items, sourceLabel) {
+            if (!items || items.length === 0) {
+                return '';
+            }
+
+            const rows = items.map(item => `
+                <tr>
+                    <td><input type="checkbox" class="merge-row-check" checked data-building="${escapeHtml(item.building)}" data-room="${escapeHtml(item.room)}" data-bed="${escapeHtml(item.bed)}" data-score="${escapeHtml(item.score)}"></td>
+                    <td>${escapeHtml(item.building)}号楼</td>
+                    <td>${escapeHtml(item.room)}室</td>
+                    <td>${escapeHtml(item.bed)}床</td>
+                    <td>${escapeHtml(item.score)}</td>
+                    <td>${escapeHtml(sourceLabel)}</td>
+                </tr>
+            `).join('');
+
+            return `
+                <div class="compare-section">
+                    <h4>${escapeHtml(title)}</h4>
+                    <table class="result-table">
+                        <thead>
+                            <tr>
+                                <th>写入</th>
+                                <th>楼栋</th>
+                                <th>宿舍</th>
+                                <th>床位</th>
+                                <th>分数</th>
+                                <th>来源</th>
+                            </tr>
+                        </thead>
+                        <tbody>${rows}</tbody>
+                    </table>
+                </div>
+            `;
+        }
+
+        function renderConflictRows(conflicts) {
+            if (!conflicts || conflicts.length === 0) {
+                return '';
+            }
+
+            const rows = conflicts.map(item => `
+                <tr data-conflict-key="${escapeHtml(item.key)}">
+                    <td>${escapeHtml(item.building)}号楼</td>
+                    <td>${escapeHtml(item.room)}室</td>
+                    <td>${escapeHtml(item.bed)}床</td>
+                    <td>${escapeHtml(item.score_a)}</td>
+                    <td>${escapeHtml(item.score_b)}</td>
+                    <td>
+                        <div class="conflict-control">
+                            <select class="conflict-choice" data-key="${escapeHtml(item.key)}">
+                                <option value="">请选择</option>
+                                <option value="a">用A</option>
+                                <option value="b">用B</option>
+                                <option value="manual">手动</option>
+                                <option value="skip">跳过</option>
+                            </select>
+                            <input class="manual-score" data-key="${escapeHtml(item.key)}" type="number" step="0.1" min="0" placeholder="手动分数">
+                        </div>
+                    </td>
+                </tr>
+            `).join('');
+
+            return `
+                <div class="compare-section">
+                    <h4>分数冲突，需要确认</h4>
+                    <table class="result-table">
+                        <thead>
+                            <tr>
+                                <th>楼栋</th>
+                                <th>宿舍</th>
+                                <th>床位</th>
+                                <th>OCR A</th>
+                                <th>OCR B</th>
+                                <th>处理</th>
+                            </tr>
+                        </thead>
+                        <tbody>${rows}</tbody>
+                    </table>
+                </div>
+            `;
+        }
+
+        function showCompareModal(result) {
+            const summary = result.summary || {};
+            compareModalContent.innerHTML = `
+                <div class="compare-summary">
+                    <div class="compare-summary-item"><strong>${summary.matched || 0}</strong><span>一致</span></div>
+                    <div class="compare-summary-item"><strong>${summary.conflicts || 0}</strong><span>冲突</span></div>
+                    <div class="compare-summary-item"><strong>${summary.only_a || 0}</strong><span>仅A有</span></div>
+                    <div class="compare-summary-item"><strong>${summary.only_b || 0}</strong><span>仅B有</span></div>
+                </div>
+                ${renderSelectableRows('两份OCR一致，默认写入', result.matched, 'A+B')}
+                ${renderSelectableRows('仅OCR A识别到，默认写入', result.only_a, 'A')}
+                ${renderSelectableRows('仅OCR B识别到，默认写入', result.only_b, 'B')}
+                ${renderConflictRows(result.conflicts)}
+            `;
+            compareModal.classList.add('show');
+        }
+
+        function collectMergedScores() {
+            const scores = [];
+
+            document.querySelectorAll('.merge-row-check:checked').forEach(input => {
+                scores.push({
+                    building: input.dataset.building,
+                    room: input.dataset.room,
+                    bed: input.dataset.bed,
+                    score: input.dataset.score
+                });
+            });
+
+            const conflicts = latestComparison?.conflicts || [];
+            for (const item of conflicts) {
+                const choice = document.querySelector(`.conflict-choice[data-key="${CSS.escape(item.key)}"]`)?.value;
+                const manualInput = document.querySelector(`.manual-score[data-key="${CSS.escape(item.key)}"]`);
+
+                if (!choice) {
+                    throw new Error(`${item.building}号楼${item.room}室${item.bed}床冲突项未选择处理方式`);
+                }
+
+                if (choice === 'skip') {
+                    continue;
+                }
+
+                let score = '';
+                if (choice === 'a') {
+                    score = item.score_a;
+                } else if (choice === 'b') {
+                    score = item.score_b;
+                } else if (choice === 'manual') {
+                    score = manualInput.value.trim();
+                    if (!score) {
+                        throw new Error(`${item.building}号楼${item.room}室${item.bed}床需要填写手动分数`);
+                    }
+                }
+
+                scores.push({
+                    building: item.building,
+                    room: item.room,
+                    bed: item.bed,
+                    score
+                });
+            }
+
+            if (scores.length === 0) {
+                throw new Error('没有选择任何可写入的分数');
+            }
+
+            return scores;
+        }
+
+        async function applyMergedScores(forceReplace = false) {
+            let scores;
+            try {
+                scores = collectMergedScores();
+            } catch (error) {
+                showAlert('warning', error.message);
+                return;
+            }
+
+            const building = buildingInput.value.trim();
+            const week = weekInput.value;
+            const time = timeSelect.value;
+
+            applyMergedBtn.disabled = true;
+            applyMergedBtn.innerHTML = '<span class="loading-spinner"></span> 写入中...';
+
+            try {
+                const response = await fetch('/api/apply-merged-scores', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        building,
+                        week,
+                        time,
+                        scores,
+                        source_a: latestDualSource.a,
+                        source_b: latestDualSource.b,
+                        force_replace: forceReplace
+                    })
+                });
+
+                const result = await response.json();
+
+                if (result.success) {
+                    compareModal.classList.remove('show');
+                    showAlert('success', result.message || '数据更新成功！');
+                    showResultModal(result);
+                    addToHistory(building, week, time, result.updated_count || 0);
+                    addToRecentBuildings(building);
+                    updateStats(result.updated_count || 0, building, week);
+                    ocrAInput.value = '';
+                    ocrBInput.value = '';
+                    ocrACharCount.textContent = '0';
+                    ocrBCharCount.textContent = '0';
+                } else if (result.is_duplicate) {
+                    showDualDuplicateConfirm(result);
+                } else {
+                    showAlert('error', result.error || '写入失败，请重试');
+                }
+            } catch (error) {
+                showAlert('error', '网络错误，请检查连接后重试');
+                console.error('Apply merged scores error:', error);
+            } finally {
+                applyMergedBtn.disabled = false;
+                applyMergedBtn.innerHTML = '<i class="fas fa-check"></i> 确认写入Excel';
+            }
+        }
+
+        function showDualDuplicateConfirm(result) {
+            const modal = document.getElementById('duplicateModal');
+            const msg = document.getElementById('duplicateMsg');
+            msg.textContent = result.message || '检测到重复数据，是否替换？';
+            modal.classList.add('show');
+
+            const confirmBtn = document.getElementById('confirmReplaceBtn');
+            const cancelBtn = document.getElementById('cancelReplaceBtn');
+
+            const onConfirm = async () => {
+                modal.classList.remove('show');
+                cleanup();
+                await applyMergedScores(true);
+            };
+
+            const onCancel = () => {
+                modal.classList.remove('show');
+                cleanup();
+                showAlert('info', '已取消提交');
+            };
+
+            const cleanup = () => {
+                confirmBtn.removeEventListener('click', onConfirm);
+                cancelBtn.removeEventListener('click', onCancel);
+            };
+
+            confirmBtn.addEventListener('click', onConfirm);
+            cancelBtn.addEventListener('click', onCancel);
         }
 
         function showDuplicateConfirm(result, building, week, time, data) {
@@ -1041,6 +1539,24 @@
             if (e.target === resultModal) {
                 resultModal.classList.remove('show');
             }
+        });
+
+        closeCompareModal.addEventListener('click', () => {
+            compareModal.classList.remove('show');
+        });
+
+        cancelCompareBtn.addEventListener('click', () => {
+            compareModal.classList.remove('show');
+        });
+
+        compareModal.addEventListener('click', (e) => {
+            if (e.target === compareModal) {
+                compareModal.classList.remove('show');
+            }
+        });
+
+        applyMergedBtn.addEventListener('click', () => {
+            applyMergedScores(false);
         });
 
         function addToHistory(building, week, time, updatedCount) {
