@@ -1,27 +1,25 @@
+# Python
 __pycache__/
-*.pyc
-*.pyo
-env/
-venv/
-.venv/
-*.egg-info/
-dist/
-build/
-*.log
-.DS_Store
-Thumbs.db
+*.py[cod]
+*$py.class
 
-# 数据文件（包含敏感学生信息）
-卫生分数据/
+# Excel files (keep the main one, ignore others)
 *.xlsx
-*.xls
+!计算机233寝室卫生分.xlsx
 
-# IDE配置
+# Uploaded files
+卫生分数据/
+static/uploads/
+
+# IDE
 .vscode/
 .idea/
 *.swp
 *.swo
 
-# 临时文件
-tmp/
-temp/
+# OS
+Thumbs.db
+.DS_Store
+
+# Logs
+*.log
